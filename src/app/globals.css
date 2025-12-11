@@ -24,3 +24,9 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* add css for map show properly */
+.leaflet-container {
+  width: 100vw;
+  height: 100vh;
+}

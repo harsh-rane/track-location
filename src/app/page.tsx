@@ -1,64 +1,134 @@
-import Image from "next/image";
+'use client';
+
+import { useEffect, useState } from 'react';
+import AddressForm from '@/app/components/AddressForm';
+import MapView from '@/app/components/MapView';
+import { geocodeAddress, suggestAddresses } from '@/app/lib/api';
+
+export interface AddressFields {
+  displayName: string;
+  houseNumber?: string;
+  road?: string;
+  suburb?: string;
+  city?: string;
+  state?: string;
+  postcode?: string;
+  country?: string;
+}
 
 export default function Home() {
+  const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
+  const [address, setAddress] = useState<AddressFields | null>(null);
+  const [geoDenied, setGeoDenied] = useState(false);
+  const [loadingGeo, setLoadingGeo] = useState(true);
+
+  useEffect(() => {
+    if (!navigator.geolocation) {
+      setGeoDenied(true);
+      setLoadingGeo(false);
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        setCoords({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+        setLoadingGeo(false);
+      },
+      () => {
+        setGeoDenied(true);
+        setLoadingGeo(false);
+      },
+      { enableHighAccuracy: true, timeout: 5000 }
+    );
+  }, []);
+
+  const handleAddressSelected = (lat: number, lon: number, addr: AddressFields) => {
+    setCoords({ lat, lon });
+    setAddress(addr);
+  };
+
+  const handleSearch = async (query: string) => {
+    try {
+      const result = await geocodeAddress(query);
+      setCoords({ lat: result.lat, lon: result.lon });
+      let updatedResult = { ...result, address: { 
+        displayName: result.address.displayName,
+        road: result.address.road,
+        suburb: result.address.suburb,
+        city: result.address.city,
+        state: result.address.state,
+        postcode: result.address.postcode
+       } };
+      setAddress(updatedResult.address);
+    } catch (e: any) {
+      console.log(e.message, "error in get address");
+    }
+  };
+
+  const handleClear = () => {
+    setCoords(null);
+    setAddress(null);
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
+      <header style={{ padding: '12px 16px', borderBottom: '1px solid #eee', zIndex: 1000 }} className='bg-black'>
+        <h1 className='text-center text-white '>Location Finder – Maharashtra, India</h1>
+      </header>
+
+      <main style={{ flex: 1, position: 'relative', minHeight: 0 }}>
+        <MapView coords={coords} />
+
+        <section
+          style={{
+            position: 'absolute',
+            top: 16,
+            left: 16,
+            width: 360,
+            maxWidth: '90vw',
+            maxHeight: 'calc(100% - 32px)',
+            overflowY: 'auto',
+            background: 'rgba(255,255,255,0.96)',
+            borderRadius: 16,
+            boxShadow: '0 12px 35px rgba(0,0,0,0.18)',
+            padding: 16,
+            backdropFilter: 'blur(3px)',
+            zIndex: 1500
+          }}
+        >
+          {loadingGeo ? (
+            <p>Attempting to get your current location…</p>
+          ) : geoDenied ? (
+            <p className=' text-red-700'>
+              Geolocation permission denied. Please enter address manually.
+            </p>
+          ) : (
+            <p className=' text-green-700'>
+              Geolocation allowed. You can still search or refine address manually.
+            </p>
+          )}
+
+          <AddressForm onSearch={handleSearch} onSelectSuggestion={handleAddressSelected} onClear={() => handleClear()} />
+
+          <div style={{ marginTop: 16 }}>
+            <h3 style={{ margin: '0 0 8px' }}>Address Details</h3>
+            {address ? (
+              <div style={{ fontSize: 13, lineHeight: 1.4 }}>
+                <div><strong>Place Name:</strong> {address.displayName}</div>
+                {address.houseNumber && <div><strong>House #</strong> {address.houseNumber}</div>}
+                {address.road && <div><strong>Road:</strong> {address.road}</div>}
+                {address.suburb && <div><strong>Suburb:</strong> {address.suburb}</div>}
+                {address.city && <div><strong>City:</strong> {address.city}</div>}
+                {address.state && <div><strong>State:</strong> {address.state}</div>}
+                {address.postcode && <div><strong>Pincode:</strong> {address.postcode}</div>}
+                {address.country && <div><strong>Country:</strong> {address.country}</div>}
+              </div>
+            ) : (
+              <p style={{ fontSize: 13 }}>Search an address to see its details.</p>
+            )}
+          </div>
+
+        </section>
       </main>
     </div>
   );
